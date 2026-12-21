@@ -24,8 +24,22 @@ jobs:
       - name: Install npm deps
         run: npm install
 
+      # Fails when any chip fails to compile.
       - name: Compile every chip
         run: npm run compile:all
 
+      # The Wokwi compat at compile level: the probes under
+      # tests/compat/compile/ and every include order of the time headers.
+      # This step and the next run even when a chip failed to compile, so
+      # one failure does not hide the others.
+      - name: Check the Wokwi compat compile probes
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check-compat-probes.py
+
+      # With CI set (GitHub sets it; stated here because the suites depend on
+      # it), a suite whose .wasm is missing fails instead of skipping.
       - name: Run vitest
+        if: ${{ !cancelled() }}
         run: npm test
+        env:
+          CI: true

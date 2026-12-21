@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists } from '../../harness/helpers.js';
+import { skipWithoutWasm } from '../../harness/helpers.js';
 
 const CHIP = 'z80';
 
@@ -35,7 +35,7 @@ const romPath = (name) => resolve(here, '..', 'roms', name);
 // (And the guard sits BELOW romPath on purpose: with the wasm absent the
 // short-circuit hides a use-before-init that only CI, which compiles the
 // wasm, would ever evaluate.)
-const skip = !chipWasmExists(CHIP) || !existsSync(romPath('zexdoc.bin'));
+const skip = skipWithoutWasm(CHIP) || !existsSync(romPath('zexdoc.bin'));
 
 const CLOCK_HZ = 4_000_000;
 const CLOCK_NS = Math.round(1e9 / CLOCK_HZ);

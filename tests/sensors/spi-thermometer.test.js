@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { SPIBus } from '../../harness/SPIBus.js';
-import { bootSensor, sensorWasmExists } from './harness.js';
+import { bootSensor, skipWithoutWasm } from './harness.js';
 
 const CS = 10;
 const WIRES = new Map([['SCK', 13], ['MISO', 12], ['MOSI', 11], ['CS', CS]]);
@@ -23,7 +23,7 @@ function readWord(s, spiBus) {
   return (hi << 8) | lo;
 }
 
-describe.skipIf(!sensorWasmExists('spi-thermometer'))('spi-thermometer', () => {
+describe.skipIf(skipWithoutWasm('spi-thermometer'))('spi-thermometer', () => {
   it('encodes the slider temperature at 0.25 C per LSB in bits 14..3', async () => {
     const spiBus = new SPIBus();
     const s = await bootSensor('spi-thermometer', WIRES, { spiBus });

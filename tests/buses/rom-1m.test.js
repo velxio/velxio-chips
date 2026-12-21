@@ -3,10 +3,10 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists } from '../../harness/helpers.js';
+import { skipWithoutWasm } from '../../harness/helpers.js';
 
 const CHIP = 'rom-1m';
-const skip = !chipWasmExists(CHIP);
+const skip = skipWithoutWasm(CHIP);
 
 const RESET_SIGNATURE = [
   0xEA, 0x00, 0x01, 0x00, 0xF0,

@@ -15,10 +15,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists, hex16 } from '../../harness/helpers.js';
+import { skipWithoutWasm, hex16 } from '../../harness/helpers.js';
 
 const CHIP = '8086';
-const skip = !chipWasmExists(CHIP);
+const skip = skipWithoutWasm(CHIP);
 
 const CLOCK_HZ = 5_000_000;
 const CLOCK_NS = Math.round(1e9 / CLOCK_HZ);

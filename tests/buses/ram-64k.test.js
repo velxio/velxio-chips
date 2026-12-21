@@ -15,10 +15,10 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists, hex16 } from '../../harness/helpers.js';
+import { skipWithoutWasm, hex16 } from '../../harness/helpers.js';
 
 const CHIP = 'ram-64k';
-const skip = !chipWasmExists(CHIP);
+const skip = skipWithoutWasm(CHIP);
 
 function pinMap() {
   const m = { VCC: 'VCC', GND: 'GND', CE: 'CE', OE: 'OE', WE: 'WE' };

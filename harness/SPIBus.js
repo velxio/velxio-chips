@@ -2,15 +2,19 @@
  * SPIBus — virtual SPI bus for custom chips.
  *
  * Each chip with vx_spi_attach() registers a device. The active slave is the
- * one that currently has a pending transfer (set up via vx_spi_start()) — this
- * is typically gated by the chip's own CS pin watch.
+ * selected one (its select line low, or a chip with no select line) that
+ * currently has a pending transfer (set up via vx_spi_start()) — the chip
+ * usually arms it from its own CS pin watch.
  *
  * `transferByte(masterByte)` routes the byte to the active slave and returns
  * its MISO response. A test or AVR-side SPI master uses this to exchange data.
  */
 export class SPIDevice {
-  constructor() {
+  /** @param {() => boolean} [selected] whether the device's select line is
+   *  asserted; velxio-chip.h: a chip is clocked only while it is. */
+  constructor(selected = () => true) {
     this._pending = null; // { buffer: Uint8Array, count, position, onDone }
+    this.selected = selected;
   }
 
   startTransfer(buffer, count, onDone) {
@@ -56,11 +60,12 @@ export class SPIBus {
 
   /**
    * Transfer one byte on the bus. Returns the byte the active slave drove
-   * onto MISO. If no slave has a pending transfer, returns 0xff (idle).
+   * onto MISO. If no selected slave has a pending transfer, returns 0xff
+   * (idle).
    */
   transferByte(masterByte) {
     for (const d of this.devices) {
-      if (d.hasPendingTransfer()) return d.transfer(masterByte);
+      if (d.selected() && d.hasPendingTransfer()) return d.transfer(masterByte);
     }
     return 0xff;
   }

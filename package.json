@@ -6,7 +6,8 @@
   "scripts": {
     "test": "vitest run",
     "compile:all": "bash scripts/compile-all.sh",
-    "compile:chip": "bash scripts/compile-chip.sh"
+    "compile:chip": "bash scripts/compile-chip.sh",
+    "check:compat": "python3 scripts/check-compat-probes.py"
   },
   "devDependencies": {
     "vitest": "^1.6.0"

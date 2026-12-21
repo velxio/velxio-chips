@@ -3,11 +3,11 @@
  * Mutating the attrs Map mid-run is the live slider.
  */
 import { describe, it, expect } from 'vitest';
-import { bootSensor, sensorWasmExists, MS } from './harness.js';
+import { bootSensor, skipWithoutWasm, MS } from './harness.js';
 
 const WIRES = new Map([['OUT', 14]]); // A0
 
-describe.skipIf(!sensorWasmExists('co2-sensor'))('co2-sensor', () => {
+describe.skipIf(skipWithoutWasm('co2-sensor'))('co2-sensor', () => {
   it('drives OUT from the ppm attribute, live', async () => {
     const { attrs, analog, advance } = await bootSensor('co2-sensor', WIRES);
     // chip_setup drives the initial level before the first tick

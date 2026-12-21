@@ -36,13 +36,12 @@ import { readFileSync, existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists } from '../../harness/helpers.js';
+import { skipWithoutWasm } from '../../harness/helpers.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROM_PATH = join(__dirname, '..', 'roms', '4004', 'busicom_141pf.bin');
 
-const skip = !chipWasmExists('4004') || !chipWasmExists('4002-ram')
-          || !existsSync(ROM_PATH);
+const skip = skipWithoutWasm('4004', '4002-ram') || !existsSync(ROM_PATH);
 
 const CLOCK_NS = 1351;   // 4004 ran at 740 kHz → 1351 ns per phase
 

@@ -64,9 +64,12 @@ Frank Cringle's ZEXDOC (1994).
 │                              BoardHarness, helpers, ISA tables
 ├── tests/                     Per-family vitest suites
 │   ├── sensors/  4004/  4040/  8080/  8086/  z80/  buses/  compat/
+│   └── compat/compile/        Wokwi-compat compile probes (ok/ must build,
+│                              fail/ must not)
 ├── scripts/
-│   ├── compile-chip.sh        single chip → wasm
-│   ├── compile-all.sh         every chip → fixtures/*.wasm
+│   ├── compile-chip.sh        one chip (one or more .c, or .cpp) → wasm
+│   ├── compile-all.sh         every chip → fixtures/*.wasm; fails if any fails
+│   ├── check-compat-probes.py the Wokwi-compat compile probes
 │   └── asm8080.py             two-pass Intel 8080 assembler (Python)
 ├── datasheets/                Manufacturer manuals + reference cards
 └── vitest.config.js
@@ -82,7 +85,8 @@ npm run compile:all
 ```
 
 This emits `fixtures/<name>.wasm` for every chip under `chips/`, plus the
-test-only alternate-header chip in `tests/compat/`. The compile flags mirror what the Velxio backend uses,
+test-only Wokwi-compat chips in `tests/compat/`, and exits non-zero if any
+chip fails to compile. The compile flags mirror what the Velxio backend uses,
 so the same `.wasm` binary runs unchanged inside the app.
 
 ## Test
@@ -91,13 +95,17 @@ so the same `.wasm` binary runs unchanged inside the app.
 npm install
 npm run compile:all
 npm test
+npm run check:compat     # the Wokwi-compat compile probes (python3)
 ```
 
 Tests are written in vitest and use `BoardHarness` — a tiny multi-chip
 breadboard model — to wire CPUs to RAM/ROM chips by *named net* and step
-the simulated clock in nanoseconds. Most tests skip cleanly when the
-matching `.wasm` is missing, so you can `npm test` incrementally as you
-compile chips.
+the simulated clock in nanoseconds. Run locally, a suite skips when its
+`.wasm` is missing, so you can `npm test` incrementally as you compile
+chips. In CI (the `CI` variable set, as GitHub Actions sets it) a missing
+`.wasm` fails the suite instead: a skip there once hid an uncompiled suite
+for months. The suites that need a ROM image the repo does not ship still
+skip without it.
 
 ## Programmable sensors
 
@@ -140,6 +148,74 @@ implementation as `chips/cpu/8080.c`, just with the bus-pin protocol
 replaced by direct memory access against an internal `RAM[]` buffer +
 MMIO peripherals.
 
+## Wokwi chips
+
+`sdk/wokwi-api.h` (it includes `sdk/wokwi-compat.h`) lets a chip written for
+Wokwi's chips API compile unchanged against Velxio's API, with the same
+command as any other chip. It is a clean-room layer over `velxio-chip.h`;
+velxio.dev compiles Wokwi chips against a copy of it.
+
+**What compiles.** A chip that includes `wokwi-api.h` and defines
+`chip_init` (exporting it under its own `export_name` is fine). The layer
+defines `chip_setup`, the entry every Velxio host calls, so the chip must
+not: defining it again is a compile error. Wokwi's config structs with their
+documented layouts (`reserved[8]` and all), so positional initializers
+work; `uint32_t` handles; the string API (`attr_string_init`,
+`string_get_length`, `string_read`, `STRING_NULL`); `timer_start` in
+microseconds, `timer_start_ns`, `timer_start_ns_d`, `get_sim_nanos_d`.
+`attr_read` hands a negative attribute back as its two's complement, so
+`(int)attr_read(a)` reads -40 for -40. `<time.h>`, `<sys/types.h>`,
+`<ctime>` and `<chrono>` may come before or after `wokwi-api.h`, in any
+order (after it, `timer_t` is Wokwi's `uint32_t`), and the header includes
+no time header itself, so a chip may have its own variables named `clock`
+or `time`. A chip of several source files compiles too
+(`compile-chip.sh a.c b.c chip.wasm`): each file includes `wokwi-api.h`,
+and the layer's state is weak data they share. `pin_watch` keeps one watch
+per pin, as Wokwi does: a second one returns `false` until
+`pin_watch_stop`.
+
+**SPI select.** Wokwi's `spi_config_t` has no select line, and Velxio's bus
+clocks a chip only while its select is low. `spi_init` hands the host the
+first pin the chip registered with `pin_init`, before `spi_init`, under a
+select's name: `CS`, `CSN`, `CSB`, `NCS`, `CS_N`, `SS`, `NSS`, `SSN` or
+`SS_N`, in any case, with or without a leading `/`, `~` or `!` or a
+trailing `#`. A chip with no such pin is on the bus all the time, as a
+shift register is (`CE` is not a select: on an nRF24L01 it enables the
+radio).
+
+**UART.** `uart_write` returns `false`, and sends nothing, while an earlier
+write is still going out. The bytes reach the other side at once, but the
+write stays busy for the time they take on the wire, `count` × 10 bits at
+the UART's baud (0 counts as 9600), and `write_done` is called at the end of
+it, from a timer, never from inside `uart_write`, so a chip can send its
+next chunk from `write_done` without recursing. A chip has up to 8 UARTs.
+This needs the host to fire a one-shot timer that its own callback
+restarted, as `velxio-chip.h` documents; Velxio's browser and QEMU-side
+runtimes drop such a restart today, so in the app a chain sent from
+`write_done` stops after its second chunk until they are fixed.
+
+**C++.** Compile `.cpp` sources with `clang++ -fno-exceptions`
+(`compile-chip.sh` does). wasi-sdk 22 has no exception runtime: without the
+flag a `throw` compiles to `__cxa_throw` imports no host provides, and with
+it `throw` and `try` are compile errors, so a chip that uses exceptions needs
+changing. The API is declared `extern "C"`, so `chip_init` and the callbacks
+can be written in C++. Global objects are constructed once, before
+`chip_init`, and never destroyed: a chip lives for the whole simulation.
+The app compiles a custom chip from one C file, so a C++ or multi-file chip
+is built with `compile-chip.sh`.
+
+**Not supported.** Wokwi's experimental MCU API (`_mcu_read_memory`,
+`_mcu_read_pc`, `_mcu_read_sp`, `_mcu_monitor_sp`, `_symbol_resolve`, ...):
+calling it fails to compile with "Wokwi's experimental MCU API is not
+supported in Velxio". Prebuilt Wokwi `.wasm` binaries: they import Wokwi's
+host functions, so a chip has to be compiled from source here.
+
+The tests in `tests/compat/` hold the layer to this: the suites run
+fixture chips on the harness, and `scripts/check-compat-probes.py` compiles
+the probes in `tests/compat/compile/` (and every include order of the time
+headers) with the production flags, checking that each exports
+`chip_setup` and imports nothing a host does not provide.
+
 ## Adding a new chip
 
 1. Write `chips/<category>/<chip>.c` against `sdk/velxio-chip.h`.
@@ -171,4 +247,4 @@ redistribute.
 | tests/8080    | 20 | CPUDIAG end-to-end pass |
 | tests/8086    | 16 | Bus + reset + ISA + 8259 PIC integration |
 | tests/z80     | 22 | Full bus + ISA + INT/NMI + ZEXDOC end-to-end pass |
-| tests/compat  | —  | Alternate-header (wokwi-api.h) compile + dispatch |
+| tests/compat  | 76 | Wokwi compat: strings, one watch per pin, negative attributes, UART busy / write_done, positional configs, SPI select by name, a multi-file chip, C++ globals; plus 72 compile probes (`npm run check:compat`) |

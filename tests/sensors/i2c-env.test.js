@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { I2CBus } from '../../harness/I2CBus.js';
-import { bootSensor, sensorWasmExists } from './harness.js';
+import { bootSensor, skipWithoutWasm } from './harness.js';
 
 /** Minimal TWIEventHandler counterpart: records what the bus completes. */
 class FakeTwi {
@@ -31,7 +31,7 @@ function readRegs(bus, twi, pointer, n) {
 const le16 = (lo, hi) => ((hi << 8) | lo) << 16 >> 16;   // signed
 const ule16 = (lo, hi) => (hi << 8) | lo;
 
-describe.skipIf(!sensorWasmExists('i2c-env-sensor'))('i2c-env-sensor', () => {
+describe.skipIf(skipWithoutWasm('i2c-env-sensor'))('i2c-env-sensor', () => {
   it('serves temperature and humidity in 0.1 units, little-endian', async () => {
     const twi = new FakeTwi();
     const bus = new I2CBus(twi);

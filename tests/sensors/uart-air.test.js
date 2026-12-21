@@ -3,7 +3,7 @@
  * no request needed. The attribute is sampled when the frame is BUILT.
  */
 import { describe, it, expect } from 'vitest';
-import { bootSensor, sensorWasmExists, MS } from './harness.js';
+import { bootSensor, skipWithoutWasm, MS } from './harness.js';
 
 const WIRES = new Map([['TX', 8], ['RX', 9]]);
 
@@ -13,7 +13,7 @@ function collector(inst) {
   return () => text;
 }
 
-describe.skipIf(!sensorWasmExists('uart-air-sensor'))('uart-air-sensor', () => {
+describe.skipIf(skipWithoutWasm('uart-air-sensor'))('uart-air-sensor', () => {
   it('emits one frame per second and tracks the slider on the next one', async () => {
     const s = await bootSensor('uart-air-sensor', WIRES);
     const text = collector(s.inst);

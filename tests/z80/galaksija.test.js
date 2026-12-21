@@ -44,13 +44,13 @@ import { readFileSync, existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists } from '../../harness/helpers.js';
+import { skipWithoutWasm } from '../../harness/helpers.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROM_PATH = join(__dirname, '..', 'roms', 'z80', 'galaksija_rom_a.bin');
 const ROM_B_PATH = join(__dirname, '..', 'roms', 'z80', 'galaksija_rom_b.bin');
 
-const skip = !chipWasmExists('z80') || !existsSync(ROM_PATH);
+const skip = skipWithoutWasm('z80') || !existsSync(ROM_PATH);
 
 const CLOCK_NS = 250;   // 4 MHz Z80 (Galaksija ran at 3.072 MHz, close enough)
 

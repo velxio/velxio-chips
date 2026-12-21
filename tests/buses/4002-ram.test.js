@@ -11,12 +11,12 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists } from '../../harness/helpers.js';
+import { skipWithoutWasm } from '../../harness/helpers.js';
 
 const RAM = '4002-ram';
 const CPU = '4004';
-const skip = !chipWasmExists(RAM);
-const skipIntegration = !chipWasmExists(RAM) || !chipWasmExists(CPU);
+const skip = skipWithoutWasm(RAM);
+const skipIntegration = skipWithoutWasm(RAM, CPU);
 
 const CLOCK_NS = 1351;
 

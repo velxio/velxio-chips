@@ -121,10 +121,16 @@ export class ChipInstance {
     // SPI devices (each is an SPIDevice + bookkeeping)
     this.spiDevices = [];
 
+    // The host's time; the chip's clock is _now() (a timer's deadline while
+    // its callback runs).
+    this._simNanos = simNanos ?? (() => 0n);
+    this._timerNow = null;
+
     // WASI shim — `log` is forwarded as-is. WasiShim already prefixes its
-    // own writes via writeStdout, so we don't double-prefix here.
+    // own writes via writeStdout, so we don't double-prefix here. Its
+    // clock_time_get is the chip's clock, the same as vx_sim_now_nanos.
     this.wasi = new WasiShim(
-      simNanos ?? (() => 0n),
+      () => this._now(),
       log ?? ((s) => process.stdout.write(s)),
     );
 
@@ -183,25 +189,45 @@ export class ChipInstance {
   /**
    * Drive timer callbacks whose deadline has arrived.
    * Should be called periodically from the simulator step loop.
+   *
+   * As velxio-chip.h has it: a timer fires at its deadline, so the due ones
+   * fire earliest deadline first, across all of the chip's timers; inside a
+   * callback vx_sim_now_nanos answers that timer's deadline, so a timer
+   * started there counts from it; and a vx_timer_start or vx_timer_stop that
+   * a callback makes on its own timer stands (a chain of one-shots, each
+   * armed from the last one's callback, keeps going).
    * @param {bigint|number} nowNanos
    */
   tickTimers(nowNanos) {
     const now = BigInt(nowNanos);
     const table = this.exports.__indirect_function_table;
     if (!table) return;
-    for (const t of this.timers) {
-      if (!t.active) continue;
-      while (t.active && now >= t.nextFire) {
-        const fn = table.get(t.cbIdx);
-        try { fn(t.userData); } catch (e) { /* noop */ }
-        if (t.repeat) {
-          t.nextFire += t.period;
-        } else {
-          t.active = false;
-        }
+    for (;;) {
+      let t = null;
+      for (const c of this.timers) {
+        if (c.active && c.nextFire <= now && (t === null || c.nextFire < t.nextFire)) t = c;
       }
+      if (t === null) break;
+      const deadline = t.nextFire;
+      // Settle the timer before its callback runs, so that what the callback
+      // does to it is the last word.
+      if (t.repeat) {
+        t.nextFire += t.period;
+      } else {
+        t.active = false;
+      }
+      const fn = table.get(t.cbIdx);
+      const outer = this._timerNow;
+      this._timerNow = deadline;
+      try { fn(t.userData); } catch (e) { /* noop */ } finally { this._timerNow = outer; }
     }
     this.wasi.flush();
+  }
+
+  /** The chip's clock: the host's time, or the deadline of the timer whose
+   *  callback is running. */
+  _now() {
+    return this._timerNow ?? BigInt(this._simNanos());
   }
 
   dispose() {
@@ -258,7 +284,7 @@ export class ChipInstance {
       vx_spi_stop:   (handle) => this._spi_stop(handle),
 
       // Time + timers
-      vx_sim_now_nanos: () => BigInt(this.wasi.simNanos()),
+      vx_sim_now_nanos: () => this._now(),
       vx_timer_create:  (cbIdx, userData) => this._timer_create(cbIdx, userData),
       vx_timer_start:   (handle, period, repeat) => this._timer_start(handle, period, repeat),
       vx_timer_stop:    (handle) => this._timer_stop(handle),
@@ -462,7 +488,12 @@ export class ChipInstance {
     const cfg = readSpiConfig(this.memory, cfgPtr);
     const handle = this.spiDevices.length;
 
-    const device = new SPIDevice();
+    // velxio-chip.h: the bus honours `cs`, clocking the chip only while that
+    // pin is low; with cs = -1 the chip is always on the bus. A select pin the
+    // diagram leaves unwired reads 0, as every unwired pin does.
+    const select = cfg.cs >= 0 ? this.pins[cfg.cs] : undefined;
+    const device = new SPIDevice(() =>
+      !select || select.arduinoPin == null || !this.pinManager.getPinState(select.arduinoPin));
     const onDoneCallback = (buffer, count) => {
       if (cfg.on_done) {
         const table = this.exports.__indirect_function_table;
@@ -551,7 +582,7 @@ export class ChipInstance {
     if (!t) return;
     t.period = BigInt(periodNanos);
     t.repeat = !!repeat;
-    t.nextFire = BigInt(this.wasi.simNanos()) + t.period;
+    t.nextFire = this._now() + t.period;
     t.active = true;
   }
 
