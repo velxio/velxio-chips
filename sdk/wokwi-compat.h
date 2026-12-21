@@ -277,8 +277,18 @@ static inline i2c_dev_t i2c_init(const i2c_config_t *config) {
  * chip that sends its next chunk from write_done (the way Wokwi's docs
  * suggest) would recurse. This layer keeps the write busy for the time its
  * bytes take on the wire (10 bits each, 8N1, at the UART's baud; 0 counts as
- * 9600) and reports done from a timer at the end of it. The bytes still
- * reach the other side at once. */
+ * 9600) and has the host call write_done from a timer at the end of it. The
+ * bytes still reach the other side at once.
+ *
+ * Three choices make that hold on every host:
+ * - Busy is a time, not a flag a timer clears: a write_done that never comes
+ *   cannot leave the UART refusing every write.
+ * - Each UART has two one-shot timers, armed in turn. The next chunk, sent
+ *   from write_done, arms the timer that is not firing: Velxio's runtimes
+ *   before velxio#457 undo a start a callback makes on its own timer.
+ * - The host calls write_done itself (the timers are made on it), so a
+ *   write_done declared to return a value, as in Wokwi's docs example, is
+ *   called; through a void (*)(void *) pointer, wasm refuses that call. */
 
 typedef uint32_t uart_dev_t;
 
@@ -301,18 +311,13 @@ typedef struct {
   uint32_t baud;
   void *user_data;
   void (*write_done)(void *user_data);
-  vx_timer timer; /* made at the first write; -1 until then */
-  bool busy;
+  vx_timer timer[2];   /* made at the first write; -1 until then */
+  uint32_t next;       /* the timer the next write arms */
+  uint64_t busy_until; /* simulated ns: the last write is on the wire until here */
 } __vxw_uart;
 
 __attribute__((weak)) __vxw_uart __vxw_uarts[__VXW_UARTS];
 __attribute__((weak)) uint32_t __vxw_uart_count;
-
-static inline void __vxw_uart_sent(void *user_data) {
-  __vxw_uart *u = (__vxw_uart *)user_data;
-  u->busy = false;
-  if (u->write_done) u->write_done(u->user_data);
-}
 
 static inline uart_dev_t uart_init(const uart_config_t *config) {
   vx_uart_config cfg;
@@ -333,31 +338,39 @@ static inline uart_dev_t uart_init(const uart_config_t *config) {
   u->baud = config->baud_rate ? config->baud_rate : 9600u;
   u->user_data = config->user_data;
   u->write_done = config->write_done;
-  u->timer = -1;
-  u->busy = false;
+  u->timer[0] = u->timer[1] = -1;
+  u->next = 0;
+  u->busy_until = 0;
   return (uart_dev_t)__vxw_uart_count++;
 }
 
 static inline bool uart_write(uart_dev_t uart, uint8_t *buffer, uint32_t count) {
   __vxw_uart *u;
-  uint64_t bits;
+  uint64_t now, bits, ns;
   if (uart >= __vxw_uart_count) return false;
   u = &__vxw_uarts[uart];
-  if (u->busy) return false;
-  /* The timer is made here rather than in uart_init, after chip_init has
+  now = vx_sim_now_nanos();
+  if (now < u->busy_until) return false;
+  bits = (uint64_t)count * 10u;
+  ns = bits / u->baud * UINT64_C(1000000000) + bits % u->baud * UINT64_C(1000000000) / u->baud;
+  if (!vx_uart_write(u->handle, buffer, count)) return false;
+  u->busy_until = now + ns;
+  if (!u->write_done) return true;
+  /* The timers are made here rather than in uart_init, after chip_init has
    * made its own: a chip that starts the timer it made first as (timer_t)0
    * keeps it. */
-  if (u->timer < 0) u->timer = vx_timer_create(__vxw_uart_sent, u);
-  if (u->timer < 0) {
-    /* A host that makes no timer: the write is done when it returns. */
-    if (!vx_uart_write(u->handle, buffer, count)) return false;
-    if (u->write_done) u->write_done(u->user_data);
+  if (u->timer[0] < 0) {
+    u->timer[0] = vx_timer_create(u->write_done, u->user_data);
+    u->timer[1] = vx_timer_create(u->write_done, u->user_data);
+  }
+  if (u->timer[0] < 0 || u->timer[1] < 0) {
+    /* A host that makes no timer (none does today): the write is done when
+     * it returns, and write_done runs before uart_write returns. */
+    u->write_done(u->user_data);
     return true;
   }
-  if (!vx_uart_write(u->handle, buffer, count)) return false;
-  u->busy = true;
-  bits = (uint64_t)count * 10u;
-  vx_timer_start(u->timer, bits / u->baud * 1000000000ull + bits % u->baud * 1000000000ull / u->baud, false);
+  vx_timer_start(u->timer[u->next], ns, false);
+  u->next ^= 1u;
   return true;
 }
 
@@ -443,7 +456,7 @@ static inline wokwi_timer_t timer_init(const timer_config_t *config) {
 
 /* Wokwi's timer_start takes MICROseconds; Velxio's takes nanoseconds. */
 static inline void timer_start(wokwi_timer_t timer, uint32_t micros, bool repeat) {
-  vx_timer_start((vx_timer)timer, (uint64_t)micros * 1000ull, repeat);
+  vx_timer_start((vx_timer)timer, (uint64_t)micros * UINT64_C(1000), repeat);
 }
 
 static inline void timer_start_ns(wokwi_timer_t timer, uint64_t nanos, bool repeat) {

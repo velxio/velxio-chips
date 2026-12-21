@@ -103,11 +103,49 @@ describe.skipIf(skipWithoutWasm(CHIP))('wokwi compat: uart_write', () => {
     expect(chip.hooks.test_last_done_at()).toBe(BigInt(chunk * 4)); // not 100 chunks' time
   });
 
+  it('a chain from write_done keeps going on a host that undoes a restart made in its own timer callback', async () => {
+    // Velxio's runtimes before velxio#457 settled a one-shot after its
+    // callback, which undid a start the callback made on that timer: with
+    // one timer per UART, the chunk sent from write_done never got its own.
+    const chip = await bootCompatChip(CHIP, { attrs: new Map([['baud', 9600]]), legacyTimerSettle: true });
+    const chunk = wireNanos(3, 9600);
+    expect(chip.hooks.test_send_chunks(5, 3)).toBe(1);
+    for (let i = 1; i <= 5; i++) chip.advanceTo(Math.ceil(chunk * i + 1));
+    expect(chip.hooks.test_done()).toBe(5);
+    expect(chip.tx()).toBe('ABCDEFGHIJKLMNO');
+    expect(chip.hooks.test_refused()).toBe(0);
+    expect(chip.hooks.test_max_depth()).toBe(1);
+  });
+
+  it('a write_done that never comes leaves the UART free once its bytes are out', async () => {
+    const chip = await boot(9600);
+    const t = wireNanos(4, 9600);
+    expect(chip.hooks.test_write(4)).toBe(1);
+    for (const timer of chip.inst.timers) timer.active = false; // the host loses it
+    chip.advanceTo(Math.floor(t * 0.99));
+    expect(chip.hooks.test_write(1)).toBe(0); // still on the wire
+    chip.advanceTo(Math.ceil(t * 1.01));
+    expect(chip.hooks.test_done()).toBe(0);
+    expect(chip.hooks.test_write(1)).toBe(1); // free by the clock
+    expect(chip.tx()).toBe('ABCDE');
+  });
+
   it('rx_data gets its user_data and the byte', async () => {
     const chip = await boot(9600);
     chip.inst.feedUart(0x55);
     chip.inst.feedUart(0x0d);
     expect(chip.hooks.test_rx_count()).toBe(2);
     expect(chip.hooks.test_last_rx()).toBe(0x0d);
+  });
+});
+
+describe.skipIf(skipWithoutWasm('uart-valued-done-chip'))('wokwi compat: a write_done declared to return a value', () => {
+  it('is called, as in Wokwi, and a chain sent from it keeps going', async () => {
+    const chip = await bootCompatChip('uart-valued-done-chip');
+    const chunk = wireNanos(2, 9600);
+    expect(chip.hooks.test_send_chunks(4)).toBe(1);
+    chip.advanceTo(Math.ceil(chunk * 4 + 1));
+    expect(chip.hooks.test_done()).toBe(4);
+    expect(chip.tx()).toBe('abcdefgh');
   });
 });

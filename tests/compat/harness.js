@@ -24,7 +24,7 @@ export const MS = 1_000_000n;
  * @param {import('../../harness/SPIBus.js').SPIBus} [opts.spiBus]
  * @param {import('../../harness/I2CBus.js').I2CBus} [opts.i2cBus]
  */
-export async function bootCompatChip(name, { wires = {}, attrs = new Map(), spiBus = null, i2cBus = null } = {}) {
+export async function bootCompatChip(name, { wires = {}, attrs = new Map(), spiBus = null, i2cBus = null, legacyTimerSettle = false } = {}) {
   const pinManager = new PinManager();
   let now = 0n;
   let log = '';
@@ -38,6 +38,7 @@ export async function bootCompatChip(name, { wires = {}, attrs = new Map(), spiB
     attrs,
     simNanos: () => now,
     log: (text) => { log += text; },
+    legacyTimerSettle,
   });
   inst.onUartTx((byte) => tx.push(byte));
   inst.start();

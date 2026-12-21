@@ -187,12 +187,14 @@ radio).
 write is still going out. The bytes reach the other side at once, but the
 write stays busy for the time they take on the wire, `count` × 10 bits at
 the UART's baud (0 counts as 9600), and `write_done` is called at the end of
-it, from a timer, never from inside `uart_write`, so a chip can send its
-next chunk from `write_done` without recursing. A chip has up to 8 UARTs.
-This needs the host to fire a one-shot timer that its own callback
-restarted, as `velxio-chip.h` documents; Velxio's browser and QEMU-side
-runtimes drop such a restart today, so in the app a chain sent from
-`write_done` stops after its second chunk until they are fixed.
+it by the host, from a timer, never from inside `uart_write`, so a chip can
+send its next chunk from `write_done` without recursing. A chip has up to 8
+UARTs. The layer arms two timers per UART in turn, so a chain sent from
+`write_done` keeps going on Velxio's runtimes before velxio#457 too (they
+undid a start a callback made on its own timer), and busy ends by the clock,
+so a lost `write_done` cannot leave the UART refusing writes. Because the
+host calls `write_done`, one declared to return a value, as in Wokwi's docs
+example, works once it is cast to `void (*)(void *)`.
 
 **C++.** Compile `.cpp` sources with `clang++ -fno-exceptions`
 (`compile-chip.sh` does). wasi-sdk 22 has no exception runtime: without the
@@ -247,4 +249,4 @@ redistribute.
 | tests/8080    | 20 | CPUDIAG end-to-end pass |
 | tests/8086    | 16 | Bus + reset + ISA + 8259 PIC integration |
 | tests/z80     | 22 | Full bus + ISA + INT/NMI + ZEXDOC end-to-end pass |
-| tests/compat  | 76 | Wokwi compat: strings, one watch per pin, negative attributes, UART busy / write_done, positional configs, SPI select by name, a multi-file chip, C++ globals; plus 72 compile probes (`npm run check:compat`) |
+| tests/compat  | 79 | Wokwi compat: strings, one watch per pin, negative attributes, UART busy / write_done, positional configs, SPI select by name, a multi-file chip, C++ globals; plus 72 compile probes (`npm run check:compat`) |

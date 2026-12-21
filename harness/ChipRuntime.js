@@ -85,6 +85,10 @@ export class ChipInstance {
    * @param {Map<string, number>} [opts.attrs]  attribute name → numeric value
    * @param {() => bigint | number} [opts.simNanos]
    * @param {(text: string) => void} [opts.log]
+   * @param {boolean} [opts.legacyTimerSettle]  settle a timer AFTER its
+   *   callback, as Velxio's runtimes did before velxio#457: a start or stop
+   *   the callback makes on its own timer is then undone. For tests of code
+   *   that must run on those hosts too (the Wokwi compat's UART).
    */
   static async create(opts) {
     const inst = new ChipInstance(opts);
@@ -92,8 +96,9 @@ export class ChipInstance {
     return inst;
   }
 
-  constructor({ wasm, pinManager, i2cBus = null, spiBus = null, wires = new Map(), attrs = new Map(), simNanos, log }) {
+  constructor({ wasm, pinManager, i2cBus = null, spiBus = null, wires = new Map(), attrs = new Map(), simNanos, log, legacyTimerSettle = false }) {
     this.wasm = wasm;
+    this._legacyTimerSettle = legacyTimerSettle;
     this.pinManager = pinManager;
     this.i2cBus = i2cBus;
     this.spiBus = spiBus;
@@ -210,16 +215,21 @@ export class ChipInstance {
       if (t === null) break;
       const deadline = t.nextFire;
       // Settle the timer before its callback runs, so that what the callback
-      // does to it is the last word.
-      if (t.repeat) {
-        t.nextFire += t.period;
-      } else {
-        t.active = false;
-      }
+      // does to it is the last word (legacyTimerSettle: after, as Velxio's
+      // runtimes did before velxio#457).
+      const settle = () => {
+        if (t.repeat) {
+          t.nextFire += t.period;
+        } else {
+          t.active = false;
+        }
+      };
+      if (!this._legacyTimerSettle) settle();
       const fn = table.get(t.cbIdx);
       const outer = this._timerNow;
       this._timerNow = deadline;
       try { fn(t.userData); } catch (e) { /* noop */ } finally { this._timerNow = outer; }
+      if (this._legacyTimerSettle) settle();
     }
     this.wasi.flush();
   }
