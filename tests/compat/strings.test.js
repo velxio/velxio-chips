@@ -30,6 +30,14 @@ describe.skipIf(skipWithoutWasm(CHIP))('wokwi compat: strings', () => {
     expect(bytes[7]).toBe(MARK); // nothing written past the NUL
   });
 
+  it('counts a non-ASCII value in bytes, so a buffer of the length + 1 holds all of it', async () => {
+    const chip = await bootCompatChip(CHIP, { attrs: new Map([['label', '°C']]) });
+    expect(chip.hooks.test_label_length()).toBe(3); // ° is two bytes in UTF-8
+    expect(chip.hooks.test_label_read(4)).toBe(3);
+    expect(new TextDecoder().decode(new Uint8Array(bytesAt(chip, 3)))).toBe('°C');
+    expect(bytesAt(chip, 4)[3]).toBe(0);
+  });
+
   it('the numeric attribute registered before the strings is still its own', async () => {
     const chip = await bootCompatChip(CHIP, {
       attrs: new Map([['label', 'Velxio'], ['threshold', 9]]),

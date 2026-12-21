@@ -277,7 +277,9 @@ export class ChipInstance {
       vx_attr_read:     (handle) => this._attr_read(handle),
       vx_attr_register_string: (namePtr, defaultPtr) =>
         this._attr_register_string(namePtr, defaultPtr),
-      vx_attr_string_len:  (handle) => this._attr_string_value(handle).length,
+      // In UTF-8 bytes, what vx_attr_string_read writes (the app's runtime
+      // counted UTF-16 units until velxio#464, and lost the end of "°C").
+      vx_attr_string_len:  (handle) => new TextEncoder().encode(this._attr_string_value(handle)).length,
       vx_attr_string_read: (handle, bufPtr, cap) =>
         this._attr_string_read(handle, bufPtr, cap),
 
