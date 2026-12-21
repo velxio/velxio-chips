@@ -90,6 +90,7 @@ mkdir -p "$(dirname "$OUTPUT")"
   -Wl,--export-table \
   -Wl,--no-entry \
   -Wl,--export=chip_setup \
+  -Wl,--export=__stack_pointer \
   -Wl,--allow-undefined \
   -I"$SDK_INCLUDE" \
   "${SOURCES[@]}" \
