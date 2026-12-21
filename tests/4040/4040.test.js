@@ -16,10 +16,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists } from '../../harness/helpers.js';
+import { skipWithoutWasm } from '../../harness/helpers.js';
 
 const CHIP = '4040';
-const skip = !chipWasmExists(CHIP);
+const skip = skipWithoutWasm(CHIP);
 
 const CLOCK_HZ = 740_000;
 const CLOCK_NS = Math.round(1e9 / CLOCK_HZ);
@@ -239,7 +239,7 @@ describe('Intel 4040 chip', () => {
 
   describe('4040 + 4002 RAM integration', () => {
     const RAM = '4002-ram';
-    const skipIntegration = skip || !chipWasmExists(RAM);
+    const skipIntegration = skip || skipWithoutWasm(RAM);
 
     it.skipIf(skipIntegration)(
       'SRC + WMP drives the 4002 output port from ACC',

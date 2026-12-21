@@ -26,11 +26,11 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists, hex8, hex16 } from '../../harness/helpers.js';
+import { skipWithoutWasm, hex8, hex16 } from '../../harness/helpers.js';
 import { I8080, asm, imm16 } from '../../harness/isa/8080-opcodes.js';
 
 const CHIP = '8080';
-const skip = !chipWasmExists(CHIP);
+const skip = skipWithoutWasm(CHIP);
 
 const CLOCK_HZ = 2_000_000;       // 2 MHz reference
 const CLOCK_NS = Math.round(1e9 / CLOCK_HZ);

@@ -13,10 +13,10 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists } from '../../harness/helpers.js';
+import { skipWithoutWasm } from '../../harness/helpers.js';
 
 const CHIP = '4004';
-const skip = !chipWasmExists(CHIP);
+const skip = skipWithoutWasm(CHIP);
 
 const CLOCK_HZ = 740_000;
 const CLOCK_NS = Math.round(1e9 / CLOCK_HZ);
@@ -354,7 +354,7 @@ describe('Intel 4004 chip', () => {
   });
 
   describe('integration', () => {
-    it.skipIf(skip || !chipWasmExists('4002-ram'))(
+    it.skipIf(skip || skipWithoutWasm('4002-ram'))(
       'runs a Busicom-style increment-and-blink program', async () => {
         // The Busicom 141-PF firmware is not in this repo; this test
         // exercises the same kind of inner loop the firmware ran:

@@ -7,10 +7,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists } from '../../harness/helpers.js';
+import { skipWithoutWasm } from '../../harness/helpers.js';
 
 const CHIP = 'alt-header-chip';
-const skip = !chipWasmExists(CHIP);
+const skip = skipWithoutWasm(CHIP);
 
 const PINS = { IN: 'in', OUT: 'out', TICK: 'tick' };
 

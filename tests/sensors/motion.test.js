@@ -5,7 +5,7 @@
  * became invisible. The tick countdown must survive BOTH presses.
  */
 import { describe, it, expect } from 'vitest';
-import { bootSensor, sensorWasmExists, MS } from './harness.js';
+import { bootSensor, skipWithoutWasm, MS } from './harness.js';
 
 const WIRES = new Map([['OUT', 2]]);
 
@@ -16,7 +16,7 @@ async function press({ attrs, advance }) {
   advance(40n * MS);   // trigger release observed
 }
 
-describe.skipIf(!sensorWasmExists('motion-sensor'))('motion-sensor', () => {
+describe.skipIf(skipWithoutWasm('motion-sensor'))('motion-sensor', () => {
   it('stretches a button blip into the hold time, twice in a row', async () => {
     const s = await bootSensor('motion-sensor', WIRES);
     expect(s.digital(2)).toBeFalsy();           // VX_OUTPUT_LOW at boot

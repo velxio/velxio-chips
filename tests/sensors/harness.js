@@ -6,21 +6,13 @@
  * A button is `attrs.set(k, 1)` followed by `attrs.set(k, 0)` a beat later,
  * exactly the pulse the live panel produces.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
 import { ChipInstance } from '../../harness/ChipRuntime.js';
 import { PinManager } from '../../harness/PinManager.js';
+import { loadChipWasm } from '../../harness/helpers.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-
-export function sensorWasmExists(name) {
-  return existsSync(resolve(here, '..', '..', 'fixtures', `${name}.wasm`));
-}
-
-export function loadSensorWasm(name) {
-  return readFileSync(resolve(here, '..', '..', 'fixtures', `${name}.wasm`));
-}
+// A suite skips for want of its sensor's .wasm only outside CI
+// (helpers.js, skipWithoutWasm).
+export { skipWithoutWasm } from '../../harness/helpers.js';
 
 /**
  * Boot a sensor chip with a controllable clock.
@@ -40,7 +32,7 @@ export async function bootSensor(name, wires, { attrs = new Map(), i2cBus = null
   }
   let now = 0n;
   const inst = await ChipInstance.create({
-    wasm: loadSensorWasm(name),
+    wasm: loadChipWasm(name),
     pinManager,
     i2cBus,
     spiBus,

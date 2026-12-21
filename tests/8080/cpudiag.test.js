@@ -32,7 +32,7 @@ import { dirname, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists } from '../../harness/helpers.js';
+import { skipWithoutWasm } from '../../harness/helpers.js';
 
 const CHIP = '8080';
 
@@ -44,7 +44,7 @@ const romPath = (name) => resolve(here, '..', 'roms', name);
 // wasm kept CI permanently red: the chip compiles there, the ROMs never
 // existed, and every run in the repo's history had failed on this.
 const skip =
-  !chipWasmExists(CHIP) ||
+  skipWithoutWasm(CHIP) ||
   !existsSync(romPath('8080pre.bin')) ||
   !existsSync(romPath('tst8080.bin'));
 

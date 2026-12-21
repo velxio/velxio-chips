@@ -23,11 +23,11 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists } from '../../harness/helpers.js';
+import { skipWithoutWasm } from '../../harness/helpers.js';
 
 const ROM = '4001-rom';
 const CPU = '4004';
-const skip = !chipWasmExists(ROM) || !chipWasmExists(CPU);
+const skip = skipWithoutWasm(ROM, CPU);
 
 const CLOCK_NS = 1351;
 

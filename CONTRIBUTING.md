@@ -16,6 +16,15 @@ the bar for adding a new one is low.
   (`stdint.h`, `stdbool.h`, `string.h`, …) plus the `vx_*` API from
   `sdk/velxio-chip.h`. The chip runs in a tiny WASM sandbox with no
   filesystem and no syscalls — keep memory small (under 64 KB if you can).
+  A chip written for Wokwi's API includes `sdk/wokwi-api.h` instead; see
+  "Wokwi chips" in the README for what that layer covers.
+
+- **Changing `sdk/wokwi-compat.h`.** This repo owns it (velxio.dev ships a
+  copy). Run `npm run check:compat` (the compile probes in
+  `tests/compat/compile/`) and the `tests/compat/` suites, and add a probe
+  or a fixture chip for what the change promises. `VELXIO_SDK_DIR` points
+  `compile-chip.sh` and the probe check at another copy of the headers, to
+  try a change without touching `sdk/`.
 
 - **Tests are the spec.** Every new chip needs at least one vitest
   test that exercises its bus protocol or pin behaviour. Bonus points
@@ -26,10 +35,14 @@ the bar for adding a new one is low.
 
 1. Fork the repo, branch off `main`.
 2. Write `chips/<category>/<chip>.c` and `chips/<category>/<chip>.chip.json`.
-   `<category>` is one of `cpu`, `bus`, or `bundled`.
+   `<category>` is one of `cpu`, `bus`, `bundled`, or `sensors`. A chip in
+   C++ is a `.cpp` file (`compile-chip.sh` builds it with
+   `clang++ -fno-exceptions`).
 3. Drop a `tests/<chip>/<chip>.test.js` describing the pin contract,
    using `BoardHarness` from `harness/`.
-4. `npm install && npm run compile:all && npm test`.
+4. `npm install && npm run compile:all && npm test` (and
+   `npm run check:compat` when you touch `sdk/`). CI runs all three, and
+   there a suite whose `.wasm` did not compile fails rather than skips.
 5. Open a PR with a one-paragraph description of what the chip does and
    what datasheet you worked from.
 

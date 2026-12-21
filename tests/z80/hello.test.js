@@ -4,10 +4,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists } from '../../harness/helpers.js';
+import { skipWithoutWasm } from '../../harness/helpers.js';
 
 const CHIP = 'z80';
-const skip = !chipWasmExists(CHIP);
+const skip = skipWithoutWasm(CHIP);
 const CLOCK_NS = 250;
 
 function fullPinMapZ80() {

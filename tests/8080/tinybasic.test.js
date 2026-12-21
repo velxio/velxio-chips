@@ -26,12 +26,12 @@ import { readFileSync, existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { BoardHarness } from '../../harness/BoardHarness.js';
-import { chipWasmExists } from '../../harness/helpers.js';
+import { skipWithoutWasm } from '../../harness/helpers.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const HEX_PATH = join(__dirname, '..', 'roms', '8080', 'tinybasic.hex');
 
-const skip = !chipWasmExists('8080') || !existsSync(HEX_PATH);
+const skip = skipWithoutWasm('8080') || !existsSync(HEX_PATH);
 
 const CLOCK_NS = 500;   // 2 MHz 8080
 
