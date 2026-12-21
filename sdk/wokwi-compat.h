@@ -37,7 +37,11 @@ extern "C" {
  * A Wokwi chip defines chip_init; Velxio's hosts call the export chip_setup.
  * This weak chip_setup calls chip_init, so a chip that also exports
  * chip_init under its own name (an export_name attribute of its own) still
- * starts. A chip that includes this header must not define chip_setup.
+ * starts. A chip that includes this header, in any of its files, must not
+ * define chip_setup, nor put export_name("chip_setup") on chip_init: the
+ * module would export chip_setup twice, and no runtime loads that (the
+ * compile says so). A chip_setup defined in another file also stops the
+ * C++ constructors from running (this one, which runs them, is dropped).
  *
  * It runs the C++ constructors itself. Without an explicit call the linker
  * wraps chip_setup in constructors-then-destructors, so a C++ chip's global
@@ -155,7 +159,9 @@ typedef struct {
 /* One watch per pin, as on Wokwi: a second pin_watch on a pin that already
  * has one sets nothing and returns false, until pin_watch_stop. (Velxio's
  * vx_pin_watch keeps every watch it is given.) Tracked for the first 256
- * pins; past those every watch is set. */
+ * pins; past those every watch is set. Do not mix vx_pin_watch or
+ * vx_pin_watch_stop with pin_watch on one pin: this layer does not see the
+ * native calls, so it would refuse a watch the pin no longer has. */
 #define __VXW_WATCH_PINS 256
 __attribute__((weak)) uint32_t __vxw_watched[__VXW_WATCH_PINS / 32];
 
